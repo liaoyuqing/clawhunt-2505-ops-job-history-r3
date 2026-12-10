@@ -5,6 +5,7 @@ import uuid
 from collections.abc import Callable
 from datetime import datetime, timezone
 
+from sqlalchemy import func, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from ..models.ops_job import (
@@ -60,29 +61,39 @@ class JobWorker:
             return True
         return job.status == STATUS_CANCELLED or job.cancel_requested_at is not None
 
-    def step(self, job_id: uuid.UUID, prompt: str = "会员空间运营辅助生成") -> bool:
-        """推进一次生成。返回 True 表示本次确实调用了网关。"""
-        with self.session_factory() as session:
-            job = session.get(OpsJob, job_id)
-            if job is None or job.deleted_at is not None:
-                return False
-            if job.status not in (STATUS_QUEUED, STATUS_RUNNING):
-                return False
-            if job.cancel_requested_at is not None:
-                return False
-            if job.status == STATUS_QUEUED:
-                job.status = STATUS_RUNNING
-                job.started_at = self.clock()
-                session.commit()
+    def _claim_step(self, job_id: uuid.UUID) -> int | None:
+        """原子认领一步：取消与认领在行级互斥，谁能提交谁赢。
 
-        # 取消标记在网关调用之前再读一次（新会话，能看到接口已提交的取消）
+        一条 UPDATE ... RETURNING 同时完成三件事：确认任务仍可执行、把状态转为
+        running、把 gateway_calls 加一。条件不满足时返回 0 行，调用方据此跳过网关。
+        """
+        now = self.clock()
+        statement = (
+            update(OpsJob)
+            .where(
+                OpsJob.id == job_id,
+                OpsJob.deleted_at.is_(None),
+                OpsJob.status.in_((STATUS_QUEUED, STATUS_RUNNING)),
+                OpsJob.cancel_requested_at.is_(None),
+            )
+            .values(
+                status=STATUS_RUNNING,
+                gateway_calls=OpsJob.gateway_calls + 1,
+                started_at=func.coalesce(OpsJob.started_at, now),
+                updated_at=now,
+            )
+            .returning(OpsJob.gateway_calls)
+        )
         with self.session_factory() as session:
-            fresh = session.get(OpsJob, job_id)
-            if fresh is None:
-                return False
-            if fresh.status == STATUS_CANCELLED or fresh.cancel_requested_at is not None:
-                return False
-            step_index = int(fresh.gateway_calls) + 1
+            row = session.execute(statement).first()
+            session.commit()
+        return None if row is None else int(row[0])
+
+    def step(self, job_id: uuid.UUID, prompt: str = "会员空间运营辅助生成") -> bool:
+        """先原子认领一步再调用网关；认领失败（已取消/已结束）则不发起任何调用。"""
+        step_index = self._claim_step(job_id)
+        if step_index is None:
+            return False
 
         segment = self.gateway.generate(job_id, step_index, prompt)
 
@@ -90,7 +101,6 @@ class JobWorker:
             row = session.get(OpsJob, job_id)
             if row is None:
                 return False
-            row.gateway_calls = int(row.gateway_calls) + 1
             row.updated_at = self.clock()
             session.commit()
         return segment is not None

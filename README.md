@@ -139,4 +139,4 @@ segment = self.gateway.generate(job_id, step_index, prompt)
 
 ## 证据
 
-`docs/checks/00-pip-install.txt`（全新 venv 安装 exit 0）、`docs/checks/01-pytest-sqlite.txt`（40 passed）、`03-pytest-pg16.txt`（40 passed）、`02-alembic-pg16.log`、`04-schema-pg16.log`、`05-ac-evidence.txt`（AC 实测计数）、`06-ac-matrix.md`、`07-hygiene.txt`（卫生扫描）。
+`docs/checks/00-pip-install.txt`（全新 venv 安装 exit 0）、`docs/checks/01-pytest-sqlite.txt`（41 passed）、`03-pytest-pg16.txt`（41 passed）、`02-alembic-pg16.log`、`04-schema-pg16.log`、`05-ac-evidence.txt`（AC 实测计数）、`06-ac-matrix.md`、`07-hygiene.txt`（卫生扫描）。
