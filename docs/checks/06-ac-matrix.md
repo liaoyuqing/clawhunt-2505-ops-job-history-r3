@@ -2,6 +2,17 @@
 
 日期：2026-12-10。所有输出均为本机真实执行结果，日志在 `docs/checks/`。
 
+## 可复现前置检查（评审复核第 1 轮补正）
+
+| 步骤 | 命令（仓库根目录） | 真实输出 | 退出码 | 日志 |
+| --- | --- | --- | --- | --- |
+| 依赖安装（全新 venv） | `.venv\Scripts\python.exe -m pip install -r requirements.txt` | `Successfully installed ... uvicorn-0.34.0` / `EXIT=0` | 0 | `docs/checks/00-pip-install.txt` |
+| AC 证据脚本（不设 PYTHONPATH） | `.venv\Scripts\python.exe scripts/ac_evidence.py` | `RESULT: ALL EVIDENCE CHECKS PASSED` | 0 | `docs/checks/05-ac-evidence.txt` |
+
+两处修复：`requirements.txt` 全文件改为纯 ASCII（首行注释 `# runtime and test dependencies (versions verified locally on Python 3.11)`）；`scripts/ac_evidence.py` 在任何 `app.*` 导入前执行 `sys.path.insert(0, str(Path(__file__).resolve().parents[1]))`。
+
+## AC 对照
+
 | AC | 实现位置 | 用例 | 真实输出（逐字） |
 | --- | --- | --- | --- |
 | AC1 一页 50 条只 1 次批量查询 | `app/services/job_history.py:144-152`（`merge_draft_statuses`），调用点 `:209-211` | `tests/test_ac1_batch_query.py:35` `test_one_page_50_jobs_uses_exactly_one_batch_call` | `AC1 batch_calls 1 batch_sizes [50] single_calls 0`；`AC1 header batch 1` |
@@ -17,15 +28,16 @@
 ## 执行命令
 
 ```powershell
-$env:PYTHONPATH='.'
-.\.venv\Scripts\python.exe -m pytest -q
-.\.venv\Scripts\python.exe scripts/ac_evidence.py
+# 全新 venv，仓库根目录
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+.venv\Scripts\python.exe -m pytest -q
+.venv\Scripts\python.exe scripts/ac_evidence.py
 ```
 
 ## 汇总
 
-- SQLite：`36 passed in 4.40s`（`01-pytest-sqlite.txt` 末行）。
-- PostgreSQL 16.16：`36 passed in 24.86s`（`03-pytest-pg16.txt` 末行）。
-- 迁移：`Running upgrade  -> 0001_ops_job`，`revision 0001_ops_job`（`02-alembic-pg16.log`、`04-schema-pg16.log`）。
-- AC 证据脚本：`RESULT: ALL EVIDENCE CHECKS PASSED`（`05-ac-evidence.txt`）。
-- 卫生扫描：`scanned files: 47`、`hits: 0`、`RESULT: CLEAN`（`07-hygiene.txt`）。
+- 依赖安装（干净副本 + 全新 venv）：`Successfully installed ...`、`EXIT=0`（`00-pip-install.txt`）。
+- 干净副本（全新 venv、未设 PYTHONPATH）`pytest -q`：`36 passed in 1.30s`、`PYTEST_EXIT=0`；仓库根目录复跑：`36 passed in 1.48s`（`01-pytest-sqlite.txt`）。
+- PostgreSQL 16.16：`36 passed in 24.86s`（`03-pytest-pg16.txt` 末行）；迁移 `Running upgrade  -> 0001_ops_job`、`revision 0001_ops_job`。
+- AC 证据脚本（仓库根目录、不设 PYTHONPATH）：`RESULT: ALL EVIDENCE CHECKS PASSED`、exit 0（`05-ac-evidence.txt`）。
+- 卫生扫描：`scanned files: 48`、`hits: 0`、`RESULT: CLEAN`（`07-hygiene.txt`）。

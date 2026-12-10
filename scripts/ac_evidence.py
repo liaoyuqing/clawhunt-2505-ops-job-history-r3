@@ -5,12 +5,15 @@
 """
 from __future__ import annotations
 
+import sys
 import tempfile
 import uuid
 from datetime import timedelta
 from pathlib import Path
 
-from fastapi.testclient import TestClient
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from fastapi.testclient import TestClient  # noqa: E402
 
 from app.config import Settings
 from app.db import Base, build_engine, build_session_factory

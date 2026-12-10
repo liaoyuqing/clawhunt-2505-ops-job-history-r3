@@ -1,4 +1,4 @@
-# 运行与测试依赖（版本与本机实跑一致）
+# runtime and test dependencies (versions verified locally on Python 3.11)
 fastapi==0.115.6
 uvicorn==0.34.0
 SQLAlchemy==2.0.36

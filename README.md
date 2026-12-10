@@ -34,15 +34,22 @@ $env:DATABASE_URL='postgresql+psycopg://<user>:<password>@<db-host>:5432/<databa
 服务默认监听 8000 端口，可用 `--port` 调整；不写死监听地址，部署时由网关或进程管理器决定。
 启用接口桩演示身份时设置 `OPS_DEMO_IAM=1`，请求头 `X-Stub-Token` 取 `demo-staff` / `demo-supervisor` / `demo-other-site`。真实环境必须换成 IAM 校验，见下文对接点。
 
-运行测试：
+运行测试（在仓库根目录执行，不需要设置 `PYTHONPATH`；`tests/conftest.py` 会把仓库根放进 `sys.path`）：
 
 ```powershell
-$env:PYTHONPATH='.'
 .\.venv\Scripts\python.exe -m pytest -q
 # 对 PostgreSQL 16 跑同一套用例：
 $env:DATABASE_URL='postgresql+psycopg://<user>:<password>@<db-host>:5432/<database>'
 .\.venv\Scripts\python.exe -m pytest -q
 ```
+
+AC 实测脚本同样在仓库根目录直接运行（脚本自身把仓库根写入 `sys.path`，无需 `PYTHONPATH`）：
+
+```powershell
+.\.venv\Scripts\python.exe scripts/ac_evidence.py
+```
+
+`requirements.txt` 为纯 ASCII 文本，避免 Windows GBK 区域设置下 pip 解码失败。
 
 ## 接口
 
@@ -130,4 +137,4 @@ segment = self.gateway.generate(job_id, step_index, prompt)
 
 ## 证据
 
-`docs/checks/01-pytest-sqlite.txt`（36 passed）、`03-pytest-pg16.txt`（36 passed）、`02-alembic-pg16.log`、`04-schema-pg16.log`、`05-ac-evidence.txt`（AC 实测计数）、`06-ac-matrix.md`、`07-hygiene.txt`（卫生扫描）。
+`docs/checks/00-pip-install.txt`（全新 venv 安装 exit 0）、`docs/checks/01-pytest-sqlite.txt`（36 passed）、`03-pytest-pg16.txt`（36 passed）、`02-alembic-pg16.log`、`04-schema-pg16.log`、`05-ac-evidence.txt`（AC 实测计数）、`06-ac-matrix.md`、`07-hygiene.txt`（卫生扫描）。
