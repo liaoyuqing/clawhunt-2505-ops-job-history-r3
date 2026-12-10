@@ -16,6 +16,8 @@
 | AC | 实现位置 | 用例 | 真实输出（逐字） |
 | --- | --- | --- | --- |
 | AC1 一页 50 条只 1 次批量查询 | `app/services/job_history.py:144-152`（`merge_draft_statuses`），调用点 `:209-211` | `tests/test_ac1_batch_query.py:35` `test_one_page_50_jobs_uses_exactly_one_batch_call` | `AC1 batch_calls 1 batch_sizes [50] single_calls 0`；`AC1 header batch 1` |
+| AC1 异构页：30 独立 + 10 共用 + 5 无草稿 + 5 未知 | `app/services/job_history.py:144-152`（`dict.fromkeys` 只折叠重复值） | `tests/test_ac1_batch_query.py:148` `test_batch_query_covers_every_distinct_draft_on_page` | `batch_calls == 1`、`batch_sizes == [36]`、单次请求含 36 个不同 id（30+1+5）、逐条状态 known 40 / none 5 / unknown 5，无一条丢状态 |
+| AC1 50 个互不相同 id 全部发出 | 同上 | `tests/test_ac1_batch_query.py:217` `test_batch_query_sends_all_fifty_when_ids_distinct` | `batch_sizes == [50]`、`len(set(sent_ids)) == 50`、每条 `draft_status` 非空 |
 | AC1 反面对照（证明断言会变红） | 用例内 monkeypatch 为逐条实现 | `tests/test_ac1_batch_query.py:59` | `AC1_NEGATIVE status 200 batch_calls 50 batch_sizes [1, 1, ...]`（50 个 1） |
 | AC2 普通员工 scope=site → 403 | `app/services/job_history.py:122-130` | `tests/test_ac2_scope.py:32` | `AC2 other_jobs_in_site 3`；`AC2 staff_site status 403 code SITE_SCOPE_FORBIDDEN`；`AC2 staff_site message 普通员工只能查看本人任务（scope=mine），仅运营主管可按站点查看` |
 | AC2 主管 scope=site → 200 且仅本站点 | 同上 + 站点过滤 `:181-184` | `tests/test_ac2_scope.py:50`、`:88` | `AC2 supervisor_site status 200 total 57`；`AC2 beta_site status 200 contains_own_beta True contains_alpha False` |
@@ -44,7 +46,7 @@
 ## 汇总
 
 - 依赖安装（干净副本 + 全新 venv）：`Successfully installed ...`、`EXIT=0`（`00-pip-install.txt`）。
-- 仓库根目录（全新 venv、未设 PYTHONPATH）`pytest -q`：`44 passed in 4.60s`、`PYTEST_EXIT=0`（`01-pytest-sqlite.txt`）。
-- PostgreSQL 16.16：`44 passed in 29.41s`（`03-pytest-pg16.txt` 末行）；迁移 `Running upgrade  -> 0001_ops_job`、`revision 0001_ops_job`。
+- 仓库根目录（全新 venv、未设 PYTHONPATH）`pytest -q`：`46 passed in 2.48s`、`PYTEST_EXIT=0`（`01-pytest-sqlite.txt`）。
+- PostgreSQL 16.16：`46 passed in 28.28s`（`03-pytest-pg16.txt` 末行）；迁移 `Running upgrade  -> 0001_ops_job`、`revision 0001_ops_job`。
 - AC 证据脚本（仓库根目录、不设 PYTHONPATH）：`RESULT: ALL EVIDENCE CHECKS PASSED`、exit 0（`05-ac-evidence.txt`）。
 - 卫生扫描：`scanned files: 49`、`hits: 0`、`RESULT: CLEAN`（`07-hygiene.txt`）。

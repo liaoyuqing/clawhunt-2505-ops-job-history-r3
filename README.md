@@ -111,6 +111,8 @@ segment = self.gateway.generate(job_id, step_index, prompt)
 | AC | 用例 | 断言要点 |
 | --- | --- | --- |
 | AC1 一页 50 条 1 次批量查询 | `test_one_page_50_jobs_uses_exactly_one_batch_call` | `batch_calls == 1`、`batch_sizes == [50]`、`single_calls == 0`、`batch_calls != 50` |
+| AC1 异构页（30 独立 + 10 共用 + 5 无草稿 + 5 未知） | `test_batch_query_covers_every_distinct_draft_on_page` | `batch_calls == 1`、`batch_sizes == [36]`、请求含 36 个不同 id、逐条状态 known 40 / none 5 / unknown 5 |
+| AC1 50 个互不相同 id | `test_batch_query_sends_all_fifty_when_ids_distinct` | `batch_sizes == [50]`、`len(set(sent_ids)) == 50`、每条 `draft_status` 非空 |
 | AC1 反面对照 | `test_ac1_assertion_turns_red_under_per_item_implementation` | 临时替换成逐条实现后 `batch_calls == 50` 且 `!= 1`，证明断言会变红 |
 | AC2 普通员工 scope=site | `test_staff_site_scope_forbidden_and_target_site_really_has_other_jobs` | 先断言本站点他人任务 ≥2，再断言 403、`SITE_SCOPE_FORBIDDEN`、中文提示 |
 | AC2 主管对照 | `test_supervisor_site_scope_sees_whole_site_only` | 200，返回集合与库内本站点集合完全相等，排除其他站点与软删 |
@@ -147,4 +149,4 @@ segment = self.gateway.generate(job_id, step_index, prompt)
 
 ## 证据
 
-`docs/checks/00-pip-install.txt`（全新 venv 安装 exit 0）、`docs/checks/01-pytest-sqlite.txt`（44 passed in 4.60s）、`03-pytest-pg16.txt`（44 passed in 29.41s）、`02-alembic-pg16.log`、`04-schema-pg16.log`、`05-ac-evidence.txt`（AC 实测计数）、`06-ac-matrix.md`、`07-hygiene.txt`（卫生扫描）。
+`docs/checks/00-pip-install.txt`（全新 venv 安装 exit 0）、`docs/checks/01-pytest-sqlite.txt`（46 passed in 2.48s）、`03-pytest-pg16.txt`（46 passed in 28.28s）、`02-alembic-pg16.log`、`04-schema-pg16.log`、`05-ac-evidence.txt`（AC 实测计数）、`06-ac-matrix.md`、`07-hygiene.txt`（卫生扫描）。
