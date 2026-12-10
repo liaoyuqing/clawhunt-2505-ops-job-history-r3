@@ -30,16 +30,34 @@ class Principal:
         return ROLE_LABELS.get(self.role, self.role)
 
 
-class IamStub:
-    """令牌到操作人的映射。真实对接点：换成本服务内调用 S2-IAM 的自省接口。"""
+DEMO_DISABLED_MESSAGE = (
+    "演示身份未启用：本地演示需显式设置 OPS_DEMO_AUTH=1 且 APP_ENV 非 production，"
+    "生产环境必须接入真实 IAM"
+)
 
-    def __init__(self, principals: dict[str, Principal] | None = None) -> None:
+
+class IamStub:
+    """令牌到操作人的映射。真实对接点：换成本服务内调用 S2-IAM 的自省接口。
+
+    默认 fail-closed：未显式打开演示身份时，任何令牌（含演示令牌）一律 401，
+    避免演示用的静态令牌在配置遗漏时被当成可用的登录凭据。
+    """
+
+    def __init__(
+        self,
+        principals: dict[str, Principal] | None = None,
+        *,
+        demo_enabled: bool = False,
+    ) -> None:
         self._principals = dict(principals or {})
+        self.demo_enabled = demo_enabled
 
     def register(self, token: str, principal: Principal) -> None:
         self._principals[token] = principal
 
     def resolve(self, token: str) -> Principal:
+        if not self.demo_enabled:
+            raise ApiError(401, "DEMO_AUTH_DISABLED", DEMO_DISABLED_MESSAGE)
         principal = self._principals.get(token)
         if principal is None:
             raise ApiError(401, "UNAUTHENTICATED", "身份令牌无效或已过期，请重新登录")
@@ -56,7 +74,7 @@ ORG_BETA = uuid.UUID("44444444-4444-4444-8444-444444444444")
 
 
 def build_demo_directory() -> IamStub:
-    """本地演示身份（全部虚构）。生产环境必须关闭 OPS_DEMO_IAM 并接 S2-IAM。"""
+    """本地演示身份（全部虚构）。仅在 OPS_DEMO_AUTH=1 且非 production 时装配。"""
     staff = Principal(
         user_id=uuid.UUID("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1"),
         org_id=ORG_ALPHA,
@@ -83,6 +101,7 @@ def build_demo_directory() -> IamStub:
             "demo-staff": staff,
             "demo-supervisor": supervisor,
             "demo-other-site": other_site,
-        }
+        },
+        demo_enabled=True,
     )
 

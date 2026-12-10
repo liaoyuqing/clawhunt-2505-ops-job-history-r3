@@ -26,7 +26,8 @@ class Settings:
     page_size_default: int = 20
     page_size_max: int = 50
     review_batch_limit: int = 100
-    demo_iam: bool = False
+    app_env: str = "local"
+    demo_auth: bool = False
     gateway_steps_per_job: int = 4
 
 
@@ -38,7 +39,8 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         page_size_default=_int(env, "OPS_PAGE_SIZE_DEFAULT", Settings.page_size_default),
         page_size_max=_int(env, "OPS_PAGE_SIZE_MAX", Settings.page_size_max),
         review_batch_limit=_int(env, "OPS_REVIEW_BATCH_LIMIT", Settings.review_batch_limit),
-        demo_iam=_bool(env, "OPS_DEMO_IAM", Settings.demo_iam),
+        app_env=(env.get("APP_ENV") or "local").strip().lower(),
+        demo_auth=_bool(env, "OPS_DEMO_AUTH", Settings.demo_auth),
         gateway_steps_per_job=_int(env, "OPS_GATEWAY_STEPS", Settings.gateway_steps_per_job),
     )
     if not settings.database_url:

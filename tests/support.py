@@ -78,9 +78,12 @@ TOKENS = {
 
 
 def build_test_iam() -> IamStub:
-    return IamStub({TOKENS[item.user_id]: item for item in (
-        STAFF, COLLEAGUE, SUPERVISOR, STAFF_BETA, SUPERVISOR_BETA
-    )})
+    return IamStub(
+        {TOKENS[item.user_id]: item for item in (
+            STAFF, COLLEAGUE, SUPERVISOR, STAFF_BETA, SUPERVISOR_BETA
+        )},
+        demo_enabled=True,
+    )
 
 
 def auth_header(principal: Principal) -> dict[str, str]:

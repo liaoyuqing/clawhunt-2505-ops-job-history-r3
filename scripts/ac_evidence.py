@@ -178,6 +178,24 @@ def main() -> None:
         print("AC4 cross_site status", cross.status_code, "code", cross.json()["code"])
         assert cross.status_code == 403 and cross.json()["code"] == "CROSS_SITE_FORBIDDEN"
 
+    # 演示身份 fail-closed：默认关闭 / 生产环境即使打开也拒绝，本地显式打开才可用
+    for label, demo_auth, app_env, expect in (
+        ("DEMO default", False, "local", 401),
+        ("DEMO production", True, "production", 401),
+        ("DEMO local-enabled", True, "local", 200),
+    ):
+        probe = create_app(
+            Settings(database_url=url, demo_auth=demo_auth, app_env=app_env),
+            engine=engine,
+        )
+        with TestClient(probe) as probe_client:
+            probe_response = probe_client.get(
+                "/api/ops/jobs", headers={"X-Stub-Token": "demo-staff"}
+            )
+        probe_code = probe_response.json().get("code", "-")
+        print(label, "status", probe_response.status_code, "code", probe_code)
+        assert probe_response.status_code == expect
+
     print("RESULT: ALL EVIDENCE CHECKS PASSED")
     engine.dispose()
 

@@ -32,7 +32,7 @@ $env:DATABASE_URL='postgresql+psycopg://<user>:<password>@<db-host>:5432/<databa
 ```
 
 服务默认监听 8000 端口，可用 `--port` 调整；不写死监听地址，部署时由网关或进程管理器决定。
-启用接口桩演示身份时设置 `OPS_DEMO_IAM=1`，请求头 `X-Stub-Token` 取 `demo-staff` / `demo-supervisor` / `demo-other-site`。真实环境必须换成 IAM 校验，见下文对接点。
+演示身份**默认禁用**（fail-closed）：未设置 `OPS_DEMO_AUTH=1` 时任何令牌都返回 401 `DEMO_AUTH_DISABLED`；即使设置了 `OPS_DEMO_AUTH=1`，只要 `APP_ENV=production`（或 `prod`）仍然 401。仅本地演示时才同时设置 `OPS_DEMO_AUTH=1` 与 `APP_ENV=local`，此时请求头 `X-Stub-Token` 取 `demo-staff` / `demo-supervisor` / `demo-other-site`。
 
 运行测试（在仓库根目录执行，不需要设置 `PYTHONPATH`；`tests/conftest.py` 会把仓库根放进 `sys.path`）：
 
@@ -114,11 +114,13 @@ segment = self.gateway.generate(job_id, step_index, prompt)
 
 此外覆盖：主管也不能取消他人任务、跨站点脏数据 403、重复取消 409、failed 409、不存在/软删 404、无令牌 401、分页边界、时间过滤、`page_size=51` → 422、OpenAPI 快照一致。
 
+鉴权 fail-closed（`tests/test_auth_fail_closed.py`）：`test_demo_auth_disabled_by_default`（不设 `OPS_DEMO_AUTH` → 401 `DEMO_AUTH_DISABLED`）、`test_demo_auth_rejected_in_production[production|prod]`（打开演示但在生产 → 仍 401）、`test_demo_auth_enabled_locally_works`（本地显式打开 → 200，证明前两条不是恒真）。
+
 ## 接口桩与对接点
 
 `app/stubs/review_queue.py`：`batch_get_draft_status(draft_ids) -> dict[id, status]` 是唯一生产对接口，返回缺失的草稿按 `unknown` 处理。对接真实复核队列时替换该方法实现即可，保持「一次调用返回整页」的契约；`single_calls` 仅用于反面对照。
 
-`app/stubs/iam.py`：`resolve(token) -> Principal(role, site_id, user_id)`，角色 `employee` / `ops_supervisor`。对接真实 IAM 时替换 `resolve`，保持 `Principal` 三个字段语义；`scope=site` 的权限判断只认 `ops_supervisor`，不认客户端传入的角色。
+`app/stubs/iam.py`：`resolve(token) -> Principal(role, site_id, user_id)`，角色 `employee` / `ops_supervisor`。**默认 fail-closed**：`IamStub(demo_enabled=False)` 时 `resolve` 一律 401 `DEMO_AUTH_DISABLED`，演示目录只在 `OPS_DEMO_AUTH=1` 且 `APP_ENV` 非 production 时装配。对接真实 IAM 时替换 `resolve`，保持 `Principal` 三个字段语义，且**必须校验签名令牌（签名、签发方、有效期、受众）并回填站点范围**，不得信任客户端传入的角色或站点；`scope=site` 的权限判断只认服务端返回的 `ops_supervisor`。
 
 `GenerationGatewayStub`：真实网关只需保持 `generate(job_id, step, prompt)` 签名并返回片段文本；取消语义由 worker 在调用前检查，不依赖网关自身。
 
@@ -132,9 +134,9 @@ segment = self.gateway.generate(job_id, step_index, prompt)
 - 所有查询强制附带 `site_id = 当前身份站点`，跨站点不可见；取消接口先校验站点再校验归属。
 - `scope=site` 仅运营主管可用，普通员工请求返回 403，不依赖前端隐藏。
 - 不提供发送、审核、重试、删除接口；OpenAPI 中 ops 路由恰好两条。
-- `X-Stub-Token`、演示身份与虚构任务数据仅用于本地/测试，不代表生产鉴权方案。
+- 演示身份默认关闭（`OPS_DEMO_AUTH` 未设即 401 `DEMO_AUTH_DISABLED`），生产环境（`APP_ENV=production`）即使误开也仍 401；`X-Stub-Token` 与虚构任务数据仅用于本地/测试，不代表生产鉴权方案，生产必须校验签名令牌与站点范围。
 - 样例标题、站点、人名均为虚构；仓库不含任何真实凭据。
 
 ## 证据
 
-`docs/checks/00-pip-install.txt`（全新 venv 安装 exit 0）、`docs/checks/01-pytest-sqlite.txt`（36 passed）、`03-pytest-pg16.txt`（36 passed）、`02-alembic-pg16.log`、`04-schema-pg16.log`、`05-ac-evidence.txt`（AC 实测计数）、`06-ac-matrix.md`、`07-hygiene.txt`（卫生扫描）。
+`docs/checks/00-pip-install.txt`（全新 venv 安装 exit 0）、`docs/checks/01-pytest-sqlite.txt`（40 passed）、`03-pytest-pg16.txt`（40 passed）、`02-alembic-pg16.log`、`04-schema-pg16.log`、`05-ac-evidence.txt`（AC 实测计数）、`06-ac-matrix.md`、`07-hygiene.txt`（卫生扫描）。

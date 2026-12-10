@@ -24,6 +24,9 @@
 | AC4 取消他人 → 403 | `app/services/job_cancel.py:36-39` | `tests/test_ac4_cancel_rules.py:28` | `AC4 other status 403 code NOT_JOB_OWNER message 只能取消本人创建的任务` |
 | AC4 取消 drafted → 409 | `app/services/job_cancel.py:40-46` | `tests/test_ac4_cancel_rules.py:52` | `AC4 drafted status 409 code JOB_NOT_CANCELLABLE message 任务当前状态为已入队草稿，只有排队中或生成中的任务可以取消` |
 | 取消跨站点 | `app/services/job_cancel.py:36-37` | `tests/test_ac4_cancel_rules.py:115`、`scripts/ac_evidence.py` | `AC4 cross_site status 403 code CROSS_SITE_FORBIDDEN` |
+| 鉴权 fail-closed（默认关闭） | `app/stubs/iam.py:58-64`（`resolve` 先判 `demo_enabled`）、`app/main.py:33-40` | `tests/test_auth_fail_closed.py:22` | `DEMO default status 401 code DEMO_AUTH_DISABLED` |
+| 鉴权 fail-closed（生产即使打开也拒） | 同上 | `tests/test_auth_fail_closed.py:34`（production / prod 两参数） | `DEMO production status 401 code DEMO_AUTH_DISABLED` |
+| 鉴权本地显式打开可用（防空断言） | 同上 | `tests/test_auth_fail_closed.py:45` | `DEMO local-enabled status 200 code -` |
 
 ## 执行命令
 
@@ -37,7 +40,7 @@
 ## 汇总
 
 - 依赖安装（干净副本 + 全新 venv）：`Successfully installed ...`、`EXIT=0`（`00-pip-install.txt`）。
-- 干净副本（全新 venv、未设 PYTHONPATH）`pytest -q`：`36 passed in 1.30s`、`PYTEST_EXIT=0`；仓库根目录复跑：`36 passed in 1.48s`（`01-pytest-sqlite.txt`）。
-- PostgreSQL 16.16：`36 passed in 24.86s`（`03-pytest-pg16.txt` 末行）；迁移 `Running upgrade  -> 0001_ops_job`、`revision 0001_ops_job`。
+- 干净副本（全新 venv、未设 PYTHONPATH）`pytest -q`：`36 passed in 1.30s`、`PYTEST_EXIT=0`；仓库根目录复跑（含新增 4 条鉴权用例）：`40 passed in 4.06s`（`01-pytest-sqlite.txt`）。
+- PostgreSQL 16.16：`40 passed in 29.36s`（`03-pytest-pg16.txt` 末行）；迁移 `Running upgrade  -> 0001_ops_job`、`revision 0001_ops_job`。
 - AC 证据脚本（仓库根目录、不设 PYTHONPATH）：`RESULT: ALL EVIDENCE CHECKS PASSED`、exit 0（`05-ac-evidence.txt`）。
 - 卫生扫描：`scanned files: 48`、`hits: 0`、`RESULT: CLEAN`（`07-hygiene.txt`）。

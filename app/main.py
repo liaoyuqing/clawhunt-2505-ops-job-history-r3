@@ -32,7 +32,12 @@ def create_app(
     resolved_engine = engine or build_engine(resolved_settings.database_url)
     resolved_iam = iam
     if resolved_iam is None:
-        resolved_iam = build_demo_directory() if resolved_settings.demo_iam else IamStub()
+        # fail-closed：只有显式打开演示身份且非生产环境才装配演示目录，否则一律 401。
+        demo_allowed = (
+            resolved_settings.demo_auth
+            and resolved_settings.app_env not in {"production", "prod"}
+        )
+        resolved_iam = build_demo_directory() if demo_allowed else IamStub()
     resolved_queue = review_queue or ReviewQueueStub(
         batch_limit=resolved_settings.review_batch_limit
     )
