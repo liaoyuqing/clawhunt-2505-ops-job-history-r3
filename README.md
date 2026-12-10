@@ -51,6 +51,13 @@ AC 实测脚本同样在仓库根目录直接运行（脚本自身把仓库根�
 
 `requirements.txt` 为纯 ASCII 文本，避免 Windows GBK 区域设置下 pip 解码失败。
 
+离线 AC3 自检（只用标准库，可脱离仓库单独复制运行）：
+
+```powershell
+python scripts/selftest_ac3_offline.py
+# 预期末行：RESULT: AC3 OFFLINE SELFTEST PASSED (checks=6)
+```
+
 ## 接口
 
 ### GET /api/ops/jobs

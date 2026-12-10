@@ -1,0 +1,5 @@
+﻿AC3_CLAIM1 status=running gateway_calls=1
+AC3_AFTER_CANCEL claims=[None, None, None, None] gateway_calls=1
+AC3_CONTROL gateway_calls=[1, 2, 3, 4, 5]
+AC3_RACE results=[1, None] success=1
+RESULT: AC3 OFFLINE SELFTEST PASSED (checks=6)
