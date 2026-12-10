@@ -1,4 +1,9 @@
-"""S2-IAM 接口桩：解析令牌为操作人，并提供角色与站点数据范围。"""
+"""S2-IAM 接口桩：解析令牌为操作人，并提供角色与站点数据范围。
+
+本文件是 S2-IAM 的**替换点**，不实现鉴权。模块内的演示令牌是**非机密字面量**
+（仅本地演示、默认关闭且生产强制关闭），不是密钥、不来自环境变量、不落库、
+不可用于任何非 demo 装配；生产装配必须注入实现签名校验的 IAM。
+"""
 from __future__ import annotations
 
 import uuid
@@ -65,6 +70,17 @@ class IamStub:
 
     def __len__(self) -> int:
         return len(self._principals)
+
+
+class ProductionIamRequired(RuntimeError):
+    """生产装配必须注入真实 IAM；本仓库不提供可用实现。"""
+
+
+def build_production_iam() -> IamStub:
+    """生产入口：故意失败，防止把演示用的静态令牌表当成鉴权上线。"""
+    raise ProductionIamRequired(
+        "生产必须注入实现签名校验的 IAM：create_app(iam=...)"
+    )
 
 
 SITE_ALPHA = uuid.UUID("11111111-1111-4111-8111-111111111111")

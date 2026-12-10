@@ -33,6 +33,7 @@ def create_app(
     resolved_iam = iam
     if resolved_iam is None:
         # fail-closed：只有显式打开演示身份且非生产环境才装配演示目录，否则一律 401。
+        # 生产路径：create_app(iam=<真实 IAM>)；app.stubs.iam.build_production_iam() 会直接抛异常。
         demo_allowed = (
             resolved_settings.demo_auth
             and resolved_settings.app_env not in {"production", "prod"}

@@ -3,7 +3,12 @@ from __future__ import annotations
 
 import uuid
 
-from app.models.ops_job import STATUS_CANCELLED, STATUS_DRAFTED, STATUS_QUEUED
+from app.models.ops_job import (
+    STATUS_CANCELLED,
+    STATUS_DRAFTED,
+    STATUS_QUEUED,
+    STATUS_RUNNING,
+)
 
 from tests.support import (
     COLLEAGUE,
@@ -47,6 +52,29 @@ def test_supervisor_cannot_cancel_other_persons_job_either(
     assert response.status_code == 403
     assert response.json()["code"] == "NOT_JOB_OWNER"
     assert load_job(session_factory, world.colleague_queued_id).status == STATUS_QUEUED
+
+
+def test_cancel_other_person_running_job_returns_403_not_409(
+    client, session_factory
+) -> None:
+    # 同站点、可取消状态（running）但归属他人的任务：归属检查先于状态检查，必须是 403。
+    colleague_running = make_job(
+        user=COLLEAGUE,
+        status=STATUS_RUNNING,
+        title="同事正在生成的任务",
+        created_at=FIXED_NOW,
+    )
+    seed_jobs(session_factory, [colleague_running])
+
+    response = _post_cancel(client, colleague_running.id, STAFF)
+
+    assert response.status_code == 403
+    assert response.status_code != 409
+    body = response.json()
+    assert body["code"] == "NOT_JOB_OWNER"
+    job = load_job(session_factory, colleague_running.id)
+    assert job.status == STATUS_RUNNING
+    assert job.cancel_requested_at is None
 
 
 def test_cancel_drafted_job_conflicts_and_keeps_draft(

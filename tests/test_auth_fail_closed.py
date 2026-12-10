@@ -5,10 +5,13 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.config import Settings
+from app.errors import ApiError
 from app.main import create_app
+from app.stubs.iam import IamStub, ProductionIamRequired, build_production_iam
 
 LIST_URL = "/api/ops/jobs"
 DEMO_TOKEN = "demo-staff"
+DEMO_TOKENS = ("demo-staff", "demo-supervisor", "demo-other-site")
 
 
 def _client(settings: Settings, engine, clean_database) -> TestClient:
@@ -44,3 +47,19 @@ def test_demo_auth_enabled_locally_works(database_url: str, engine, clean_databa
     with _client(settings, engine, clean_database) as client:
         response = client.get(LIST_URL, headers={"X-Stub-Token": DEMO_TOKEN})
     assert response.status_code == 200
+
+
+def test_production_iam_must_be_injected() -> None:
+    """生产工厂在本仓库里直接失败，避免任何人误把桩当鉴权上线。"""
+    with pytest.raises(ProductionIamRequired):
+        build_production_iam()
+
+
+def test_demo_tokens_cannot_authenticate_when_disabled() -> None:
+    """默认未启用演示身份时，三个演示字面量全部 401，没有一个能通过。"""
+    stub = IamStub()
+    for token in DEMO_TOKENS:
+        with pytest.raises(ApiError) as caught:
+            stub.resolve(token)
+        assert caught.value.status_code == 401
+        assert caught.value.code == "DEMO_AUTH_DISABLED"

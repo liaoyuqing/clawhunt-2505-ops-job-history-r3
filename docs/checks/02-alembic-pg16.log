@@ -1,8 +1,2 @@
-python.exe : INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
-At line:1 char:261
-+ ... hunt_2505'; & '.venv\Scripts\python.exe' -m alembic upgrade head *> d ...
-+                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    + CategoryInfo          : NotSpecified: (INFO  [alembic....PostgresqlImpl.:String) [], RemoteException
-    + FullyQualifiedErrorId : NativeCommandError
- 
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
 INFO  [alembic.runtime.migration] Will assume transactional DDL.

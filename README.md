@@ -86,16 +86,23 @@ def merge_draft_statuses(review_queue, draft_ids):
 
 取消规则（`app/services/job_cancel.py`）：先判 404、再判站点、再判归属，最后判状态；状态不在 `CANCELLABLE_STATUSES=(queued, running)` 时返回 409，且不修改 `draft_id`。
 
-worker 的取消检查（`app/services/job_worker.py`）：每次 `step()` 先读状态，再**新开一个会话**读一次取消标记，两次都通过才调用网关；因此接口提交的取消对下一步立即生效。
+worker 的取消检查（`app/services/job_worker.py`）：每次 `step()` 用一条 `UPDATE ... RETURNING` 原子认领一步，`WHERE` 同时要求「未软删、状态为 queued/running、取消标记为空」，并顺手把 `gateway_calls` 加一；0 行即已取消，直接返回 False，不碰网关。取消与认领在行级互斥，谁先提交谁生效；已发出的在途调用允许完成，但不会再有下一次认领。
 
 ```python
-with self.session_factory() as session:
-    fresh = session.get(OpsJob, job_id)
-    if fresh is None:
-        return False
-    if fresh.status == STATUS_CANCELLED or fresh.cancel_requested_at is not None:
-        return False
-step_index = int(fresh.gateway_calls) + 1
+statement = (
+    update(OpsJob)
+    .where(
+        OpsJob.id == job_id,
+        OpsJob.deleted_at.is_(None),
+        OpsJob.status.in_((STATUS_QUEUED, STATUS_RUNNING)),
+        OpsJob.cancel_requested_at.is_(None),
+    )
+    .values(status=STATUS_RUNNING, gateway_calls=OpsJob.gateway_calls + 1)
+    .returning(OpsJob.gateway_calls)
+)
+step_index = self._claim_step(job_id)   # None -> 已取消/已结束，直接 return False
+if step_index is None:
+    return False
 segment = self.gateway.generate(job_id, step_index, prompt)
 ```
 
@@ -111,16 +118,17 @@ segment = self.gateway.generate(job_id, step_index, prompt)
 | AC3 不取消对照 | `test_without_cancel_gateway_calls_keep_growing` | 连续 5 次调用，计数逐次增长到 5 |
 | AC4 取消他人 | `test_cancel_other_persons_job_forbidden_and_unchanged` | 403 `NOT_JOB_OWNER`，任务状态与取消标记不变 |
 | AC4 取消 drafted | `test_cancel_drafted_job_conflicts_and_keeps_draft` | 409 `JOB_NOT_CANCELLABLE`，提示含「已入队草稿」，`draft_id` 保留 |
+| AC4 他人 running（最易误读的场景） | `test_cancel_other_person_running_job_returns_403_not_409` | 同站、可取消状态、归属他人 → 403 `NOT_JOB_OWNER` 且显式断言 `!= 409`；库内仍 running、取消标记为空 |
 
 此外覆盖：主管也不能取消他人任务、跨站点脏数据 403、重复取消 409、failed 409、不存在/软删 404、无令牌 401、分页边界、时间过滤、`page_size=51` → 422、OpenAPI 快照一致。
 
-鉴权 fail-closed（`tests/test_auth_fail_closed.py`）：`test_demo_auth_disabled_by_default`（不设 `OPS_DEMO_AUTH` → 401 `DEMO_AUTH_DISABLED`）、`test_demo_auth_rejected_in_production[production|prod]`（打开演示但在生产 → 仍 401）、`test_demo_auth_enabled_locally_works`（本地显式打开 → 200，证明前两条不是恒真）。
+鉴权 fail-closed（`tests/test_auth_fail_closed.py`）：`test_demo_auth_disabled_by_default`（不设 `OPS_DEMO_AUTH` → 401 `DEMO_AUTH_DISABLED`）、`test_demo_auth_rejected_in_production[production|prod]`（打开演示但在生产 → 仍 401）、`test_demo_auth_enabled_locally_works`（本地显式打开 → 200，证明前两条不是恒真）、`test_production_iam_must_be_injected`（`build_production_iam()` 直接抛 `ProductionIamRequired`）、`test_demo_tokens_cannot_authenticate_when_disabled`（三个演示字面量逐个 401 `DEMO_AUTH_DISABLED`）。判定顺序固定：404 → 站点 403 → 归属 403 → 状态 409，归属先于状态，他人任务无论什么状态都是 403。
 
 ## 接口桩与对接点
 
 `app/stubs/review_queue.py`：`batch_get_draft_status(draft_ids) -> dict[id, status]` 是唯一生产对接口，返回缺失的草稿按 `unknown` 处理。对接真实复核队列时替换该方法实现即可，保持「一次调用返回整页」的契约；`single_calls` 仅用于反面对照。
 
-`app/stubs/iam.py`：`resolve(token) -> Principal(role, site_id, user_id)`，角色 `employee` / `ops_supervisor`。**默认 fail-closed**：`IamStub(demo_enabled=False)` 时 `resolve` 一律 401 `DEMO_AUTH_DISABLED`，演示目录只在 `OPS_DEMO_AUTH=1` 且 `APP_ENV` 非 production 时装配。对接真实 IAM 时替换 `resolve`，保持 `Principal` 三个字段语义，且**必须校验签名令牌（签名、签发方、有效期、受众）并回填站点范围**，不得信任客户端传入的角色或站点；`scope=site` 的权限判断只认服务端返回的 `ops_supervisor`。
+`app/stubs/iam.py`：`resolve(token) -> Principal(role, site_id, user_id)`，角色 `employee` / `ops_supervisor`。**默认 fail-closed**：`IamStub(demo_enabled=False)` 时 `resolve` 一律 401 `DEMO_AUTH_DISABLED`，演示目录只在 `OPS_DEMO_AUTH=1` 且 `APP_ENV` 非 production 时装配。对接真实 IAM 时替换 `resolve`，保持 `Principal` 三个字段语义，且**必须校验签名令牌（签名、签发方、有效期、受众）并回填站点范围**，不得信任客户端传入的角色或站点；`scope=site` 的权限判断只认服务端返回的 `ops_supervisor`。本仓库**不包含任何鉴权实现**：`build_production_iam()` 直接抛 `ProductionIamRequired`，生产装配必须 `create_app(iam=...)` 注入真实实现。
 
 `GenerationGatewayStub`：真实网关只需保持 `generate(job_id, step, prompt)` 签名并返回片段文本；取消语义由 worker 在调用前检查，不依赖网关自身。
 
@@ -139,4 +147,4 @@ segment = self.gateway.generate(job_id, step_index, prompt)
 
 ## 证据
 
-`docs/checks/00-pip-install.txt`（全新 venv 安装 exit 0）、`docs/checks/01-pytest-sqlite.txt`（41 passed）、`03-pytest-pg16.txt`（41 passed）、`02-alembic-pg16.log`、`04-schema-pg16.log`、`05-ac-evidence.txt`（AC 实测计数）、`06-ac-matrix.md`、`07-hygiene.txt`（卫生扫描）。
+`docs/checks/00-pip-install.txt`（全新 venv 安装 exit 0）、`docs/checks/01-pytest-sqlite.txt`（44 passed in 4.60s）、`03-pytest-pg16.txt`（44 passed in 29.41s）、`02-alembic-pg16.log`、`04-schema-pg16.log`、`05-ac-evidence.txt`（AC 实测计数）、`06-ac-matrix.md`、`07-hygiene.txt`（卫生扫描）。
