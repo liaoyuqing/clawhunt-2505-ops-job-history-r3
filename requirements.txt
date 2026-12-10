@@ -1,0 +1,9 @@
+# 运行与测试依赖（版本与本机实跑一致）
+fastapi==0.115.6
+uvicorn==0.34.0
+SQLAlchemy==2.0.36
+pydantic==2.10.4
+httpx==0.27.2
+alembic==1.14.0
+psycopg[binary]==3.2.3
+pytest==8.4.2

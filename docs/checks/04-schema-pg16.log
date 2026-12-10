@@ -1,0 +1,24 @@
+server: 160016
+column id uuid NO
+column org_id uuid NO
+column site_id uuid NO
+column function_code character varying NO
+column input_snapshot json NO
+column status character varying NO
+column draft_id uuid YES
+column duration_ms integer YES
+column gateway_calls integer NO
+column error_code character varying YES
+column error_message text YES
+column created_by uuid NO
+column created_at timestamp with time zone NO
+column updated_at timestamp with time zone NO
+column started_at timestamp with time zone YES
+column finished_at timestamp with time zone YES
+column cancel_requested_at timestamp with time zone YES
+column deleted_at timestamp with time zone YES
+index ix_ops_jobs_site_created
+index ix_ops_jobs_site_status
+index ix_ops_jobs_site_user_created
+index ops_jobs_pkey
+revision 0001_ops_job

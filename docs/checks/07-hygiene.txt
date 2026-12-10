@@ -1,0 +1,3 @@
+scanned files: 47
+hits: 0
+RESULT: CLEAN

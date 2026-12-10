@@ -1,0 +1,15 @@
+AC1 status 200 items 50
+AC1 batch_calls 1 batch_sizes [50] single_calls 0
+AC1 header batch 1
+AC1_NEGATIVE status 200 batch_calls 50 batch_sizes [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+AC2 other_jobs_in_site 3
+AC2 staff_site status 403 code SITE_SCOPE_FORBIDDEN
+AC2 staff_site message 普通员工只能查看本人任务（scope=mine），仅运营主管可按站点查看
+AC2 supervisor_site status 200 total 57
+AC2 beta_site status 200 contains_own_beta True contains_alpha False
+AC3 status 200 calls_before 2 calls_after_cancel 2 calls_after_4_steps 2
+AC3_CONTROL calls_growth [1, 2, 3, 4, 5]
+AC4 other status 403 code NOT_JOB_OWNER message 只能取消本人创建的任务
+AC4 drafted status 409 code JOB_NOT_CANCELLABLE message 任务当前状态为已入队草稿，只有排队中或生成中的任务可以取消
+AC4 cross_site status 403 code CROSS_SITE_FORBIDDEN
+RESULT: ALL EVIDENCE CHECKS PASSED
