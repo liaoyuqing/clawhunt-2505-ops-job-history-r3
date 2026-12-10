@@ -31,12 +31,29 @@ def connect(path):
 
 
 def claim(conn, job_id, sql=CLAIM_SQL):
-    row = conn.execute(sql, (job_id,)).fetchone()
+    if sqlite3.sqlite_version_info >= (3, 35, 0):
+        row = conn.execute(sql, (job_id,)).fetchone()
+        conn.commit()
+        return None if row is None else int(row[0])
+    plain = sql.replace(" RETURNING gateway_calls", "")
+    cursor = conn.execute(plain, (job_id,))
+    won = cursor.rowcount == 1
     conn.commit()
-    return None if row is None else int(row[0])
+    if not won:
+        return None
+    row = conn.execute(
+        "SELECT gateway_calls FROM jobs WHERE id=?", (job_id,)
+    ).fetchone()
+    return int(row[0])
 
 
 def main():
+    version = sqlite3.sqlite_version_info
+    supported = version >= (3, 35, 0)
+    print(
+        f"AC3_SQLITE version={sqlite3.sqlite_version} "
+        f"returning={supported} fallback={not supported}"
+    )
     tmp = Path(tempfile.mkdtemp(prefix="ac3-"))
     path = str(tmp / "ac3.db")
     conn = connect(path)
